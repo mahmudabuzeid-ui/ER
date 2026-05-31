@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ED Duty Roster – June 2026 (Firebase)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1e2530;
+    --border: #2a3140;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --accent: #f0883e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; font-size: 15px; line-height: 1.5; min-height: 100vh; overflow-x: auto; user-select: none; }
+  .header { background: linear-gradient(135deg, #0d1117 0%, #161b22 50%, #1a2030 100%); border-bottom: 1px solid var(--border); padding: 22px 40px 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; position: sticky; top: 0; z-index: 100; }
+  .header-left h1 { font-size: 3rem; font-weight: 800; color: var(--accent); }
+  .header-left p { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
+  .status-box { padding: 10px 15px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 500; }
+  .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .status-dot.red { background: #f85149; }
+  .status-dot.yellow { background: #f5a623; }
+  .status-dot.green { background: #56d364; }
+  table { width: 100%; border-collapse: collapse; margin-top: 20px; background: var(--surface); margin-left: 40px; margin-right: 40px; }
+  thead { background: var(--bg); border-bottom: 1px solid var(--border); }
+  th { padding: 12px 8px; text-align: center; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+  th:first-child, th:nth-child(2) { text-align: left; }
+  td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: center; }
+  td:first-child { text-align: left; font-size: 0.8rem; color: var(--muted); width: 80px; }
+  td:nth-child(2) { text-align: left; font-weight: 600; width: 100px; }
+  .pill { display: inline-block; padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: grab; user-select: none; }
+  .pill.morning { background: #1a3a2a; color: #56d364; }
+  .pill.mid { background: #1a2a3a; color: #79c0ff; }
+  .pill.evening { background: #2a1a3a; color: #bc8cff; }
+  .pill.night { background: #0d1a2a; color: #58a6ff; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 0 40px; margin-top: 20px; }
+  label { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+  select, button { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-family: 'Inter', sans-serif; cursor: pointer; font-size: 0.9rem; }
+  button { background: var(--accent); color: #0d1117; font-weight: 600; border: none; }
+  button:hover { background: #e07a35; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>ED Duty Roster</h1>
+    <p>Najran Armed Forces Hospital • June 2026</p>
+  </div>
+  <div class="status-box">
+    <span class="status-dot" id="statusDot"></span>
+    <span id="statusText">Loading...</span>
+  </div>
+</div>
+
+<div class="controls">
+  <label for="highlight">Highlight:</label>
+  <select id="highlight">
+    <option value="">— Select name —</option>
+    <option>Shams</option><option>Mukhtar</option><option>Mubasher</option>
+    <option>Hussam</option><option>Mahmoud</option><option>Yahya</option>
+    <option>Aya</option><option>Tagwa</option><option>Elamin</option>
+    <option>Rawaa</option><option>Sarhan</option>
+  </select>
+  <button onclick="clearHL()">Clear</button>
+  <button onclick="toggleSwap()">⇄ Swap</button>
+  <button onclick="toggleAssign()">↗ Assign</button>
+  <button onclick="undoAction()" id="undoBtn" style="display:none">↩ Undo</button>
+</div>
+
+<table id="rosterTable">
+  <thead>
+    <tr>
+      <th>Date</th><th>Day</th>
+      <th colspan="2">07:00–15:00</th>
+      <th>10:00–18:00</th>
+      <th colspan="2">15:00–23:00</th>
+      <th colspan="2">23:00–07:00</th>
+    </tr>
+  </thead>
+  <tbody id="roster"></tbody>
+</table>
+
+<script>
+// Status updater
+function setStatus(text, color) {
+  const dot = document.getElementById('statusDot');
+  const textEl = document.getElementById('statusText');
+  dot.className = 'status-dot ' + color;
+  textEl.textContent = text;
+  console.log(text);
+}
+
+setStatus('Initializing...', 'yellow');
+
+let roster = [
+  { date:"1/6", day:"Monday", m:["Shams","Mukhtar"], d:[], e:["Hussam","Mahmoud"], n:["Yahya","Aya"] },
+  { date:"2/6", day:"Tuesday", m:["Shams","Mukhtar"], d:[], e:["Hussam","Mahmoud"], n:["Yahya","Tagwa"] },
+  { date:"3/6", day:"Wednesday", m:["Shams","Mubasher"], d:["Mukhtar"], e:["Hussam","Elamin"], n:["Yahya","Tagwa"] },
+  { date:"4/6", day:"Thursday", m:["Shams","Mubasher"], d:[], e:["Hussam","Mahmoud"], n:["Elamin","Tagwa"] },
+  { date:"5/6", day:"Friday", m:["Mubasher","Aya"], d:[], e:["Yahya","Mahmoud"], n:["Elamin","Tagwa"] },
+  { date:"6/6", day:"Saturday", m:["Mubasher","Aya"], d:[], e:["Yahya","Mukhtar"], n:["Elamin","Tagwa"] },
+  { date:"7/6", day:"Sunday", m:["Shams","Mahmoud"], d:["Aya"], e:["Hussam","Mukhtar"], n:["Yahya","Elamin"] },
+  { date:"8/6", day:"Monday", m:["Shams","Mubasher"], d:["Mahmoud"], e:["Hussam","Mukhtar"], n:["Yahya","Aya"] },
+  { date:"9/6", day:"Tuesday", m:["Shams","Tagwa"], d:["Mubasher"], e:["Hussam","Mahmoud"], n:["Mukhtar","Aya"] },
+  { date:"10/6", day:"Wednesday", m:["Shams","Tagwa"], d:["Mubasher"], e:["Hussam","Mahmoud"], n:["Mukhtar","Elamin"] },
+  { date:"11/6", day:"Thursday", m:["Shams","Tagwa"], d:["Mahmoud"], e:["Hussam","Sarhan"], n:["Mubasher","Elamin"] },
+  { date:"12/6", day:"Friday", m:["Rawaa","Aya"], d:[], e:["Yahya","Mahmoud"], n:["Sarhan","Mubasher"] },
+  { date:"13/6", day:"Saturday", m:["Mukhtar","Aya"], d:[], e:["Yahya","Mahmoud"], n:["Sarhan","Mubasher"] },
+  { date:"14/6", day:"Sunday", m:["Shams","Mukhtar"], d:["Elamin"], e:["Hussam","Mahmoud"], n:["Aya","Sarhan"] },
+  { date:"15/6", day:"Monday", m:["Shams","Mukhtar"], d:["Elamin"], e:["Hussam","Rawaa"], n:["Mahmoud","Sarhan"] },
+  { date:"16/6", day:"Tuesday", m:["Shams","Mubasher"], d:["Elamin"], e:["Yahya","Rawaa"], n:["Tagwa","Sarhan"] },
+  { date:"17/6", day:"Wednesday", m:["Shams","Mubasher"], d:["Aya"], e:["Yahya","Elamin"], n:["Tagwa","Mukhtar"] },
+  { date:"18/6", day:"Thursday", m:["Shams","Mubasher"], d:["Aya"], e:["Hussam","Elamin"], n:["Yahya","Tagwa"] },
+  { date:"19/6", day:"Friday", m:["Mukhtar","Aya"], d:[], e:["Hussam","Rawaa"], n:["Yahya","Mubasher"] },
+  { date:"20/6", day:"Saturday", m:["Sarhan","Tagwa"], d:[], e:["Hussam","Aya"], n:["Rawaa","Mubasher"] },
+  { date:"21/6", day:"Sunday", m:["Shams","Elamin"], d:["Tagwa"], e:["Hussam","Sarhan"], n:["Aya","Rawaa"] },
+  { date:"22/6", day:"Monday", m:["Shams","Mukhtar"], d:["Elamin"], e:["Yahya","Tagwa"], n:["Sarhan","Rawaa"] },
+  { date:"23/6", day:"Tuesday", m:["Shams","Mubasher"], d:["Elamin"], e:["Yahya","Tagwa"], n:["Mukhtar","Rawaa"] },
+  { date:"24/6", day:"Wednesday", m:["Shams","Aya"], d:["Mubasher"], e:["Yahya","Tagwa"], n:["Mukhtar","Elamin"] },
+  { date:"25/6", day:"Thursday", m:["Shams","Aya"], d:[], e:["Hussam","Tagwa"], n:["Mukhtar","Elamin"] },
+  { date:"26/6", day:"Friday", m:["Aya","Sarhan"], d:[], e:["Hussam","Rawaa"], n:["Mubasher","Tagwa"] },
+  { date:"27/6", day:"Saturday", m:["Yahya","Sarhan"], d:[], e:["Hussam","Aya"], n:["Mubasher","Rawaa"] },
+  { date:"28/6", day:"Sunday", m:["Shams","Mukhtar"], d:["Elamin"], e:["Hussam","Aya"], n:["Yahya","Rawaa"] },
+  { date:"29/6", day:"Monday", m:["Shams","Sarhan"], d:["Elamin"], e:["Hussam","Aya"], n:["Yahya","Mukhtar"] },
+  { date:"30/6", day:"Tuesday", m:["Shams","Mubasher"], d:["Tagwa"], e:["Sarhan","Rawaa"], n:["Yahya","Mukhtar"] }
+];
+
+let history = [], hl = "", swapM = false, assignM = false, swapA = null, dragInfo = null;
+const shifts = {m:"morning", d:"mid", e:"evening", n:"night"};
+const weekends = ["Friday","Saturday"];
+
+function render() {
+  const tb = document.getElementById('roster');
+  tb.innerHTML = '';
+  roster.forEach((r, ri) => {
+    const tr = document.createElement('tr');
+    if (weekends.includes(r.day)) tr.style.background = 'rgba(240,136,62,0.05)';
+    
+    const tDate = document.createElement('td');
+    tDate.textContent = r.date + '/2026';
+    tr.appendChild(tDate);
+    
+    const tDay = document.createElement('td');
+    tDay.textContent = r.day;
+    tr.appendChild(tDay);
+    
+    const slots = [{k:'m',i:0},{k:'m',i:1},{k:'d',i:0},{k:'e',i:0},{k:'e',i:1},{k:'n',i:0},{k:'n',i:1}];
+    
+    slots.forEach(s => {
+      const td = document.createElement('td');
+      const name = r[s.k][s.i];
+      if (name) {
+        const p = document.createElement('span');
+        p.className = 'pill ' + shifts[s.k];
+        p.textContent = name;
+        p.draggable = true;
+        p.dataset.r = ri;
+        p.dataset.k = s.k;
+        p.dataset.i = s.i;
+        p.dataset.n = name;
+        
+        if (hl === name) p.style.fontWeight = '900';
+        
+        p.addEventListener('dragstart', e => {
+          dragInfo = {r: +e.target.dataset.r, k: e.target.dataset.k, i: +e.target.dataset.i, n: e.target.dataset.n};
+        });
+        p.addEventListener('dragend', () => dragInfo = null);
+        p.addEventListener('click', () => {
+          if (swapM) {
+            if (!swapA) swapA = {r: +p.dataset.r, k: p.dataset.k, i: +p.dataset.i, n: p.dataset.n};
+            else {
+              if (swapA.r === +p.dataset.r && swapA.k === p.dataset.k && swapA.i === +p.dataset.i) swapA = null;
+              else swap(swapA, {r: +p.dataset.r, k: p.dataset.k, i: +p.dataset.i, n: p.dataset.n});
+              swapA = null;
+            }
+            render();
+          }
+        });
+        
+        td.addEventListener('dragover', e => e.preventDefault());
+        td.addEventListener('drop', () => {
+          if (!dragInfo) return;
+          if (dragInfo.r === +td.dataset.row && dragInfo.k === td.dataset.slot && dragInfo.i === +td.dataset.idx) return;
+          if (assignM || name !== dragInfo.n) swap(dragInfo, {r: +td.dataset.row, k: td.dataset.slot, i: +td.dataset.idx, n: name || null});
+          dragInfo = null;
+        });
+        
+        td.appendChild(p);
+      }
+      td.dataset.row = ri;
+      td.dataset.slot = s.k;
+      td.dataset.idx = s.i;
+      tr.appendChild(td);
+    });
+    
+    tb.appendChild(tr);
+  });
+}
+
+function swap(a, b) {
+  history.push(JSON.stringify(roster));
+  document.getElementById('undoBtn').style.display = '';
+  const temp = roster[a.r][a.k][a.i];
+  roster[a.r][a.k][a.i] = roster[b.r][b.k][b.i];
+  roster[b.r][b.k][b.i] = temp;
+  saveToDb();
+  render();
+}
+
+function toggleSwap() { swapM = !swapM; if (swapM) assignM = false; swapA = null; render(); }
+function toggleAssign() { assignM = !assignM; if (assignM) swapM = false; render(); }
+function clearHL() { hl = ""; document.getElementById('highlight').value = ""; render(); }
+function undoAction() { if (history.length) { roster = JSON.parse(history.pop()); if (!history.length) document.getElementById('undoBtn').style.display = 'none'; saveToDb(); render(); } }
+
+document.getElementById('highlight').addEventListener('change', e => { hl = e.target.value; render(); });
+
+// Firebase
+function saveToDb() {
+  if (typeof firebase !== 'undefined' && firebase.apps.length > 0) {
+    const db = firebase.database();
+    db.ref('roster').set(roster).catch(e => console.error('Save error:', e.message));
+  }
+}
+
+// Try to load Firebase SDK from CDN
+const script1 = document.createElement('script');
+script1.src = 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js';
+script1.onerror = () => setStatus('Firebase SDK failed to load', 'red');
+script1.onload = () => {
+  const script2 = document.createElement('script');
+  script2.src = 'https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js';
+  script2.onload = () => {
+    setStatus('Firebase: Connecting...', 'yellow');
+    
+    const config = {
+      apiKey: "AIzaSyBuzY0H89PFXK4KUqtTS5i1VxBsbMG_6P4",
+      authDomain: "er-duty-roster.firebaseapp.com",
+      projectId: "er-duty-roster",
+      storageBucket: "er-duty-roster.firebasestorage.app",
+      messagingSenderId: "597924112246",
+      appId: "1:597924112246:web:148f60142dc0856e80bc57"
+    };
+    
+    firebase.initializeApp(config);
+    const db = firebase.database();
+    const ref = db.ref('roster');
+    
+    ref.once('value', snap => {
+      if (snap.val()) {
+        roster = snap.val();
+        setStatus('Firebase: Connected ✓', 'green');
+      } else {
+        ref.set(roster);
+        setStatus('Firebase: Connected ✓', 'green');
+      }
+      render();
+      
+      ref.on('value', snap => {
+        if (snap.val() && JSON.stringify(snap.val()) !== JSON.stringify(roster)) {
+          roster = snap.val();
+          render();
+        }
+      });
+    }).catch(err => {
+      console.error(err);
+      setStatus('Firebase: Error (' + err.code + ')', 'red');
+      render();
+    });
+  };
+  script2.onerror = () => setStatus('Firebase Database SDK failed', 'red');
+  document.head.appendChild(script2);
+};
+document.head.appendChild(script1);
+
+// Initial render
+render();
+setStatus('Loading roster...', 'yellow');
+setTimeout(() => {
+  if (!document.getElementById('statusDot').className.includes('green')) {
+    setStatus('Offline (working locally)', 'yellow');
+  }
+}, 3000);
+</script>
+
+</body>
+</html>
